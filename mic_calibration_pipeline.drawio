@@ -1,0 +1,128 @@
+<mxfile host="app.diagrams.net" modified="2026-12-24T13:36:00.000Z" agent="Antigravity" version="24.7.17" type="device">
+  <diagram id="mic-cal-pipeline" name="Mic Calibration &amp; Far-Field Buffer Math">
+    <mxGraphModel dx="1620" dy="1040" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="title" value="USB Microphone Calibration &amp; Far-Field Speech Buffer Pipeline (Orange Pi Zero 3W — robot_stt.py)&#xa;From Raw Hardware Measurement Commands -&gt; DSP Formulas -&gt; Adaptive VAD -&gt; SenseVoice Offline ASR" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#0f172a;fontColor=#ffffff;fontStyle=1;fontSize=15;" vertex="1" parent="1">
+          <mxGeometry x="30" y="20" width="1540" height="60" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== PHASE A: DIAGNOSTIC MEASUREMENT COMMANDS ==================== -->
+        <mxCell id="grp_meas" value="Phase A: Diagnostic Commands to Measure Raw Hardware Parameters First" style="swimlane;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#475569;strokeWidth=2;fontStyle=1;fontSize=13;startSize=28;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="30" y="100" width="1540" height="175" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m1" value="1. Lock USB Audio as card 0&#xa;arecord -l | lsusb&#xa;/etc/modprobe.d/alsa-usb-first.conf:&#xa;  options snd-usb-audio index=0&#xa;/etc/asound.conf -&gt; hw:Device,0" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="grp_meas">
+          <mxGeometry x="20" y="40" width="340" height="115" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m2" value="2. Inspect &amp; Clean Mixer (amixer -c 0)&#xa;amixer -c 0 sset 'Mic' playback mute&#xa;amixer -c 0 sset 'Auto Gain Control' off&#xa;amixer -c 0 sset 'Mic' capture 18&#xa;sudo alsactl store&#xa;(Stops loopback &amp; AGC square-wave clipping)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#ea580c;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="grp_meas">
+          <mxGeometry x="395" y="40" width="360" height="115" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m3" value="3. Sweep Capture Gain + FFT Hum Probe&#xa;sd.rec(44100*0.8, device=0) -&gt; rfft()&#xa;• Cap=24: rms=0.505, peak=0.86, dom=50 Hz&#xa;• Cap=27+AGC: clipped harmonics (rms=0.208)&#xa;• Cap=18+AGC off: rms=0.160, peak=0.277 (CLEAN)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="grp_meas">
+          <mxGeometry x="790" y="40" width="375" height="115" as="geometry" />
+        </mxCell>
+
+        <mxCell id="m4" value="4. Verify Post-Filter Noise Floor&#xa;sos = butter(4, [180, 3800], 'bandpass', fs=44100)&#xa;y = sosfilt(sos, x)&#xa;Measured Result (Cap=18, AGC=off):&#xa;Raw RMS 0.1602 -&gt; Filtered RMS = 0.0060 (27x cleaner!)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#16a34a;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="grp_meas">
+          <mxGeometry x="1200" y="40" width="320" height="115" as="geometry" />
+        </mxCell>
+
+        <mxCell id="em1" edge="1" parent="grp_meas" source="m1" target="m2" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="em2" edge="1" parent="grp_meas" source="m2" target="m3" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="em3" edge="1" parent="grp_meas" source="m3" target="m4" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#475569;strokeWidth=1.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== PHASE B: REALTIME SIGNAL & MATH PIPELINE ==================== -->
+        <mxCell id="grp_pipe" value="Phase B: Realtime Audio Buffer, DSP Formulas &amp; Adaptive VAD Calibration Loop (robot_stt.py)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;strokeWidth=2;fontStyle=1;fontSize=13;startSize=28;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="30" y="300" width="1540" height="390" as="geometry" />
+        </mxCell>
+
+        <!-- Row 1 of Pipeline -->
+        <mxCell id="p1" value="1. Capture Chunk Sizing&#xa;fs = 44100 Hz | dt = 0.032 s (32 ms)&#xa;&#xa;N_chunk = round(fs * dt) = 1411 samples&#xa;Pre-roll deque(maxlen=8) -&gt; 256 ms&#xa;(Saves soft first syllable)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="grp_pipe">
+          <mxGeometry x="25" y="45" width="320" height="125" as="geometry" />
+        </mxCell>
+
+        <mxCell id="p2" value="2. 4th-Order Butterworth Bandpass&#xa;StatefulSpeechFilter (180 – 3800 Hz)&#xa;&#xa;H(z) = prod_{k=1..4} SOS_k(z)&#xa;y, zi = sosfilt(sos, x, zi=zi)&#xa;• 24 dB/oct roll-off (kills 50/100/150 Hz hum)&#xa;• Continuous state zi -&gt; 0 clicks, 0.15 ms/chunk" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#1d4ed8;strokeWidth=1.5;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="grp_pipe">
+          <mxGeometry x="385" y="45" width="355" height="125" as="geometry" />
+        </mxCell>
+
+        <mxCell id="p3" value="3. Chunk RMS &amp; Startup Calibration&#xa;&#xa;RMS_t = sqrt( (1/N) * sum( y[n]^2 ) )&#xa;&#xa;Startup (0.65 s, skip 4 warm-up chunks):&#xa;sigma_0 = median(RMS_5 .. RMS_20)&#xa;Measured example: sigma_0 = 0.0060" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;strokeWidth=1.5;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="grp_pipe">
+          <mxGeometry x="780" y="45" width="340" height="125" as="geometry" />
+        </mxCell>
+
+        <mxCell id="p4" value="4. Adaptive EMA &amp; Hysteresis VAD&#xa;Idle Noise Tracking (tau ~ 2.13 s):&#xa;sigma_t = 0.985 * sigma_(t-1) + 0.015 * RMS_t&#xa;&#xa;Start Trigger (1.6x SNR):&#xa;  thr_start = max(0.005, 1.6 * sigma_t) = 0.0096&#xa;Keep-Alive Hysteresis (0.85x):&#xa;  thr_keep  = 0.85 * thr_start = 0.0082" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;strokeWidth=2;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="grp_pipe">
+          <mxGeometry x="1160" y="45" width="355" height="140" as="geometry" />
+        </mxCell>
+
+        <!-- Row 2 of Pipeline -->
+        <mxCell id="p5" value="5. Speech Buffer &amp; Silence Trim&#xa;• On RMS_t &gt; thr_start: prepend 8-chunk pre-roll&#xa;• End when RMS_t &lt;= thr_keep for T_sil = 0.22 s&#xa;  (or max_speech_sec = 8.0 s safety cap)&#xa;&#xa;Trim trailing silence chunks (keep 80 ms pad):&#xa;  K_trim = floor((0.22 - 0.08) / 0.032) = 4 chunks&#xa;Discard glitches &lt; 0.25 s (&lt; 11025 samples)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#16a34a;strokeWidth=1.5;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="grp_pipe">
+          <mxGeometry x="1160" y="220" width="355" height="145" as="geometry" />
+        </mxCell>
+
+        <mxCell id="p6" value="6. Resample 44.1 kHz -&gt; 16 kHz&#xa;&amp; 99.5th Percentile Far-Field Boost&#xa;&#xa;L_16k = round(L_44k * 16000 / 44100)&#xa;ref   = percentile(|s|, 99.5)&#xa;gain  = min(35.0, 0.80 / ref)&#xa;s_hat = clip(gain * s, -1.0, 1.0)&#xa;(Ignores single pop spikes, boosts far voice)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dcfce7;strokeColor=#15803d;strokeWidth=1.5;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="grp_pipe">
+          <mxGeometry x="690" y="220" width="420" height="145" as="geometry" />
+        </mxCell>
+
+        <mxCell id="p7" value="7. Background SenseVoice Worker&#xa;+ Cosine-Similarity NLP Trigger&#xa;&#xa;• Dedicated worker thread (zero mic blocking)&#xa;• SenseVoice INT8 (4 threads, language=&quot;en&quot;)&#xa;• Fast O(1) exact match + TF-IDF cosine (thr=0.45)&#xa;• Async POST -&gt; Rust Axum (:8080/command)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f3e8ff;strokeColor=#7e22ce;strokeWidth=2;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="grp_pipe">
+          <mxGeometry x="25" y="220" width="615" height="145" as="geometry" />
+        </mxCell>
+
+        <mxCell id="ep1" edge="1" parent="grp_pipe" source="p1" target="p2" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#2563eb;strokeWidth=2;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ep2" edge="1" parent="grp_pipe" source="p2" target="p3" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#2563eb;strokeWidth=2;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ep3" edge="1" parent="grp_pipe" source="p3" target="p4" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#d97706;strokeWidth=2;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ep4" value="RMS &gt; thr" edge="1" parent="grp_pipe" source="p4" target="p5" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#16a34a;strokeWidth=2;fontSize=10;fontStyle=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ep5" value="audio_full" edge="1" parent="grp_pipe" source="p5" target="p6" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#15803d;strokeWidth=2;fontSize=10;fontStyle=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ep6" value="audio_16k" edge="1" parent="grp_pipe" source="p6" target="p7" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#7e22ce;strokeWidth=2;fontSize=10;fontStyle=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== PHASE C: QUICK TUNING REFERENCE ==================== -->
+        <mxCell id="grp_tune" value="Phase C: Worked Numerical Summary &amp; Quick Tuning Guide (Measured on Orange Pi Zero 3W)" style="swimlane;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#16a34a;strokeWidth=2;fontStyle=1;fontSize=13;startSize=28;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="30" y="715" width="1540" height="255" as="geometry" />
+        </mxCell>
+
+        <mxCell id="t1" value="Verified Numbers (Orange Pi Zero 3W)&#xa;• Hardware: Cap=18, AGC=OFF, Playback=MUTE&#xa;• Raw 50 Hz Hum: 0.1602 RMS (peak 0.277)&#xa;• Filtered Noise (sigma_0): 0.0060 RMS&#xa;• Start Trigger (thr_start): 0.0096&#xa;• Keep-Alive (thr_keep): 0.0082&#xa;• Chunk: 32 ms (1411 smp) | Pre-roll: 256 ms&#xa;• End-Silence: 0.22 s | Trim: 4 chunks&#xa;• Filter CPU: 0.15 ms/chunk (scipy SOS)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#16a34a;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="grp_tune">
+          <mxGeometry x="25" y="42" width="470" height="190" as="geometry" />
+        </mxCell>
+
+        <mxCell id="t2" value="Why Each Formula Was Needed&#xa;1. Bandpass [180, 3800] Hz:&#xa;   Raw 50 Hz hum (0.52 RMS) was 35x above old 0.015 VAD&#xa;   -&gt; locked STT in Recording forever.&#xa;2. Stateful SOS (zi) instead of per-chunk FFT:&#xa;   Per-chunk FFT created 128 ms clicks that broke ASR.&#xa;3. AGC=OFF + Digital 35x Boost AFTER Bandpass:&#xa;   Hardware AGC clipped 50 Hz hum into 150/250 Hz harmonics;&#xa;   boosting digitally AFTER filtering gives clean far-field SNR." style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#0284c7;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="grp_tune">
+          <mxGeometry x="530" y="42" width="490" height="190" as="geometry" />
+        </mxCell>
+
+        <mxCell id="t3" value="Tuning Cheatsheet (When Changing Mic / Room)&#xa;• False triggers on room noise:&#xa;  Raise multiplier 1.6 -&gt; 1.9 (line 323 &amp; 355)&#xa;• Hard to hear distant voice:&#xa;  Lower 1.6 -&gt; 1.45 or raise max_gain 35 -&gt; 45&#xa;• Cuts off between words:&#xa;  Raise silence_timeout 0.22 s -&gt; 0.35 s&#xa;• First syllable clipped:&#xa;  Raise preroll maxlen 8 -&gt; 10 (320 ms)&#xa;• Raw idle peak &gt; 0.35: lower amixer Mic capture" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ea580c;fontSize=11;align=left;spacingLeft=10;" vertex="1" parent="grp_tune">
+          <mxGeometry x="1055" y="42" width="460" height="190" as="geometry" />
+        </mxCell>
+
+        <!-- Cross-phase arrow -->
+        <mxCell id="e_ab" value="Measured inputs: fs=44100, Cap=18, sigma_0=0.0060" edge="1" parent="1" source="m4" target="p1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#16a34a;strokeWidth=2;fontStyle=1;fontSize=11;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1390" y="288" />
+              <mxPoint x="215" y="288" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
